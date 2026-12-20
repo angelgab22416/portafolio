@@ -31,9 +31,6 @@
     .kenny-description{display:flex;justify-content:space-between;align-items:start;gap:22px;flex-wrap:wrap;padding:22px 4px 38px}
     .kenny-description p{margin:0;max-width:43ch;color:#d8cbb8}
     .kenny-description a{font-size:1rem;white-space:nowrap}
-    .kenny-sound{border:1px solid #eee4c955;background:transparent;color:inherit;padding:9px 12px;font:inherit;font-size:.8rem;cursor:pointer}
-    .kenny-sound:hover,.kenny-sound:focus-visible{border-color:#eee4c9;background:#eee4c912}
-    .kenny-sound[aria-pressed="true"]{color:#b8e9ca;border-color:#b8e9ca}
     .kenny-skip{position:absolute;top:4px;left:4px;z-index:200;transform:translateY(-160%);background:#eee4c9;color:#100b11;padding:10px}
     .kenny-skip:focus{transform:none}
     .kenny-no-script{padding:14px;background:#eee4c9;color:#100b11}
@@ -233,7 +230,7 @@
   <div id="kenny-flash" aria-hidden="true" hidden></div>
   <div id="kenny-skull-reveal" aria-hidden="true" hidden><img alt="" draggable="false"></div>
   <main class="kenny-main" id="kenny-collage">
-    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las piezas, toca las fotos y raspa el papel.</p><p class="kenny-sensory-note">Contiene un destello breve y un susto sonoro opcional.</p></div>
+    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las piezas, toca las fotos y raspa el papel.</p><p class="kenny-sensory-note">Contiene un destello breve y un susto sonoro.</p></div>
     <section id="hype-cut-play" aria-label="Mesa de collage de Hype Studio. Mueve las fotografías y los recortes, toca las piezas y raspa el papel para descubrir una imagen.">
     <div class="cp-purple" aria-hidden="true"></div>
     <div class="cp-newsprint" aria-hidden="true"></div>
@@ -281,7 +278,6 @@
     <noscript><p class="kenny-no-script">Las fotografías y los recortes forman esta composición. Activa JavaScript para mover las piezas y descubrir la imagen bajo el papel.</p></noscript>
     <footer class="kenny-description">
       <p>Revistas, estampados de camisas y pines escaneados a mano. Fotografía y composición por Angelo Hype.</p>
-      <button type="button" class="kenny-sound" id="kenny-sound" aria-pressed="false" aria-label="Sonido del collage: apagado. Activar sonido." hidden>Activar sonido</button>
       <a href="./#contacto">Hablemos de tu proyecto</a>
     </footer>
   </main>
@@ -295,44 +291,30 @@
   root.querySelectorAll('[data-asset]').forEach(image => { image.src = assets[image.dataset.asset]; });
   const live = root.querySelector('.cp-live');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const soundButton = document.getElementById('kenny-sound');
   const AudioEngine = window.AudioContext || window.webkitAudioContext;
   let audio = null;
-  let soundEnabled = false;
   let scanAudio = null;
-  let soundRevision = 0;
-  function updateSoundButton() {
-    soundButton.setAttribute('aria-pressed',String(soundEnabled));
-    soundButton.textContent = soundEnabled ? 'Silenciar sonido' : 'Activar sonido';
-    soundButton.setAttribute('aria-label',soundEnabled ? 'Sonido del collage: activado. Silenciar sonido.' : 'Sonido del collage: apagado. Activar sonido.');
-  }
   function stopScannerSound() {
     if (!scanAudio) return;
     scanAudio.sources.forEach(source=>{try{source.stop();}catch{}});
     scanAudio.output.disconnect();
     scanAudio = null;
   }
-  if (AudioEngine && soundButton) {
-    soundButton.hidden = false;
-    soundButton.addEventListener('click',()=>{
-      soundEnabled = !soundEnabled;
-      const revision = ++soundRevision;
-      updateSoundButton();
-      if (!soundEnabled) {stopScannerSound();return;}
-      try {
-        if (!audio) audio = new AudioEngine();
-        audio.resume().catch(()=>{
-          if (revision !== soundRevision) return;
-          soundEnabled = false;updateSoundButton();
-        });
-      } catch {soundEnabled=false;updateSoundButton();}
-    });
+  // Unlock audio on the visitor's first real collage interaction, without playing yet.
+  function unlockCollageAudio(event) {
+    if (!AudioEngine || !event.isTrusted || document.hidden || audio?.state === 'running') return;
+    try {
+      if (!audio) audio = new AudioEngine();
+      audio.resume().catch(()=>{});
+    } catch {}
+  }
+  for (const type of ['pointerdown','pointerup','touchend','click','keydown']) {
+    root.addEventListener(type,unlockCollageAudio,{capture:true,passive:true});
   }
   function playScannerSound() {
-    if (!soundEnabled || !audio) return;
-    const revision = soundRevision;
+    if (!audio || document.hidden) return;
     audio.resume().then(()=>{
-      if (!soundEnabled || revision !== soundRevision) return;
+      if (document.hidden) return;
       try {
         const now = audio.currentTime;
         // Two rough vocal sources through moving vowel formants, with a breath layer.

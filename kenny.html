@@ -217,6 +217,11 @@
     #hype-cut-play [data-piece='sky'] .cp-back-small:last-child,
     #hype-cut-play [data-piece='flight'] .cp-back-small:last-child { display: none; }
   }
+  #kenny-flash {position:fixed;inset:0;z-index:2147483646;background:#f6ebdd;pointer-events:none}
+  #kenny-flash:not([hidden]) {animation:kenny-flash-once 340ms ease-out both}
+  @keyframes kenny-flash-once {0%{opacity:0}14%{opacity:.55}100%{opacity:0}}
+  .kenny-intro p.kenny-sensory-note {font-size:.8rem;opacity:.8;margin-top:.5rem}
+  @media (prefers-reduced-motion:reduce) {#kenny-flash {display:none!important}}
   @media (pointer: coarse) { #hype-cut-play .cp-lift { min-height: 44px; } }
   @media (prefers-reduced-motion: reduce) {
     #hype-cut-play .cp-photo {transition:none}
@@ -231,8 +236,9 @@
     <a class="kenny-brand" href="./" aria-label="Hype Studio, inicio">Hype Studio<span aria-hidden="true">.</span></a>
     <a class="kenny-return" href="./#kenny">Volver al portafolio</a>
   </header>
+  <div id="kenny-flash" aria-hidden="true" hidden></div>
   <main class="kenny-main" id="kenny-collage">
-    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las piezas, toca las fotos y raspa el papel.</p></div>
+    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las piezas, toca las fotos y raspa el papel.</p><p class="kenny-sensory-note">Contiene un destello breve y un susto sonoro opcional.</p></div>
     <section id="hype-cut-play" aria-label="Mesa de collage de Hype Studio. Mueve las fotografías y los recortes, toca las piezas y raspa el papel para descubrir una imagen.">
     <div class="cp-purple" aria-hidden="true"></div>
     <div class="cp-newsprint" aria-hidden="true"></div>
@@ -335,39 +341,59 @@
       if (!soundEnabled || revision !== soundRevision) return;
       try {
         const now = audio.currentTime;
-        const duration = 1.8;
-        const output = audio.createGain();
+        // Two rough vocal sources through moving vowel formants, with a breath layer.
+        const duration = .78;
+        const output = audio.createGain(), compressor = audio.createDynamicsCompressor();
+        compressor.threshold.value=-18; compressor.knee.value=9; compressor.ratio.value=5;
+        compressor.attack.value=.004; compressor.release.value=.07;
+        compressor.connect(output); output.connect(audio.destination);
         output.gain.setValueAtTime(0,now);
-        output.gain.linearRampToValueAtTime(.13,now+.08);
-        output.gain.setValueAtTime(.13,now+duration-.3);
-        output.gain.linearRampToValueAtTime(0,now+duration);
-        output.connect(audio.destination);
-        const noiseBuffer = audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
-        const noiseData = noiseBuffer.getChannelData(0);
-        for (let i=0;i<noiseData.length;i++) noiseData[i]=(Math.random()*2-1)*.34;
-        const noise = audio.createBufferSource();
-        noise.buffer = noiseBuffer;
-        const filter = audio.createBiquadFilter();
-        filter.type='bandpass';filter.Q.value=.7;
-        filter.frequency.setValueAtTime(350,now);
-        filter.frequency.linearRampToValueAtTime(1400,now+1.1);
-        filter.frequency.linearRampToValueAtTime(230,now+duration);
-        noise.connect(filter);filter.connect(output);
-        const motor = audio.createOscillator();
-        motor.type='triangle';motor.frequency.setValueAtTime(78,now);
-        motor.frequency.linearRampToValueAtTime(130,now+.9);
-        motor.frequency.linearRampToValueAtTime(65,now+duration);
-        const motorGain = audio.createGain();motorGain.gain.value=.12;
-        motor.connect(motorGain);motorGain.connect(output);
-        scanAudio = {sources:[noise,motor],output};
-        noise.onended=()=>{output.disconnect();if(scanAudio?.output===output)scanAudio=null;};
-        noise.start(now);motor.start(now);
-        noise.stop(now+duration);motor.stop(now+duration);
+        output.gain.linearRampToValueAtTime(.27,now+.024);
+        output.gain.setValueAtTime(.21,now+.23);
+        output.gain.exponentialRampToValueAtTime(.001,now+duration);
+        const throat=audio.createGain();
+        const voices=[audio.createOscillator(),audio.createOscillator()];
+        voices.forEach((voice,i)=>{
+          voice.type=i?'triangle':'sawtooth';
+          voice.detune.value=i?-32:7;
+          voice.frequency.setValueAtTime(i?366:392,now);
+          voice.frequency.exponentialRampToValueAtTime(i?565:624,now+.09);
+          voice.frequency.exponentialRampToValueAtTime(i?475:531,now+.32);
+          voice.frequency.exponentialRampToValueAtTime(i?250:270,now+duration);
+          voice.connect(throat);
+        });
+        const tremolo=audio.createOscillator(), tremoloGain=audio.createGain();
+        tremolo.frequency.value=24; tremoloGain.gain.value=.17; throat.gain.value=.34;
+        tremolo.connect(tremoloGain);tremoloGain.connect(throat.gain);
+        [[850,660,2.1,.66],[1750,1390,3.7,.55],[2840,2140,4.2,.31]].forEach(([start,end,q,level])=>{
+          const band=audio.createBiquadFilter(), gain=audio.createGain();
+          band.type='bandpass';band.Q.value=q;band.frequency.setValueAtTime(start,now);
+          band.frequency.exponentialRampToValueAtTime(end,now+duration);
+          gain.gain.value=level;throat.connect(band);band.connect(gain);gain.connect(compressor);
+        });
+        const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
+        const data=buffer.getChannelData(0);
+        for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*.26;
+        const breath=audio.createBufferSource(), hiss=audio.createBiquadFilter();
+        breath.buffer=buffer;hiss.type='bandpass';hiss.frequency.value=1850;hiss.Q.value=.65;
+        breath.connect(hiss);hiss.connect(compressor);
+        const sources=[...voices,tremolo,breath];
+        scanAudio={sources,output};
+        breath.onended=()=>{if(scanAudio?.output===output){output.disconnect();scanAudio=null;}};
+        sources.forEach(source=>{source.start(now);source.stop(now+duration);});
       } catch {stopScannerSound();}
     }).catch(()=>{});
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScannerSound();});
   window.addEventListener('pagehide',stopScannerSound);
+  const flash=document.getElementById('kenny-flash');
+  const countsSent = new Set();
+  function recordCollage(name) {
+    if (countsSent.has(name)) return;
+    countsSent.add(name);
+    window.dispatchEvent(new CustomEvent('hype:collage', {detail:{name}}));
+  }
+  flash.addEventListener('animationend',()=>{flash.hidden=true;});
   const repositioned = new Set();
   const reward = root.querySelector('.cp-reward');
   const beam = root.querySelector('.cp-scan-beam');
@@ -376,6 +402,7 @@
   function rememberMove(piece,fromX,fromY) {
     const distance = Math.hypot((piece.x-fromX)*root.clientWidth/100,(piece.y-fromY)*root.clientHeight/100);
     if (distance<6 || completed) return;
+    recordCollage("kenny_interaction");
     repositioned.add(piece.id);
     if (repositioned.size !== pieces.size) return;
     completed = true;
@@ -383,6 +410,8 @@
     beam.style.zIndex=String(front+100);reward.style.zIndex=String(front+101);
     beam.hidden=false;reward.hidden=false;
     root.classList.add('is-complete');
+    if(!reduced.matches) flash.hidden=false;
+    recordCollage('kenny_complete');
     live.textContent='Encontraste el secreto al mover las siete piezas. Ahora es tuyo. Del objeto al escáner. Del escáner al collage. Del collage a tus manos.';
     playScannerSound();
   }
@@ -428,7 +457,8 @@
     piece.element.animate([{transform:base},{transform:middle,offset:.45},{transform:base}],{duration:kind==='skull'?680:560,easing:'cubic-bezier(.2,.6,.2,1)'});
   }
   function activate(piece) {
-    if (performance.now() < piece.suppressUntil) return;
+    if (performance.now() < piece.suppressUntil || (piece.id==="flight" && !revealed)) return;
+    recordCollage("kenny_interaction");
     raise(piece);
     if (piece.kind === 'photo') {
       if (piece.id === 'flight' && !revealed) return;
@@ -582,6 +612,7 @@
     if(event.cancelable) event.preventDefault();
     event.stopPropagation();
     const p=point(event); const last=scratch.last;
+    if (Math.hypot(p.x-last.x,p.y-last.y)>.002) recordCollage("kenny_interaction");
     strokes.push({a:last,b:p}); erase(last,p); scratch.last=p; mark(last,p);
   });
   function endScratch(event) {
@@ -590,7 +621,7 @@
   }
   canvas.addEventListener('pointerup',endScratch);
   canvas.addEventListener('pointercancel',endScratch);
-  lift.addEventListener('click',event=>{event.stopPropagation();raise(secret);reveal();secret.element.querySelector('.cp-photo').focus({preventScroll:true});});
+  lift.addEventListener('click',event=>{event.stopPropagation();recordCollage('kenny_interaction');raise(secret);reveal();secret.element.querySelector('.cp-photo').focus({preventScroll:true});});
   texture.onload=drawCover; texture.src=assets.red;
   new ResizeObserver(()=>{
     const isMobile=root.clientWidth<=480;

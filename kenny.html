@@ -212,6 +212,8 @@
   @media (prefers-reduced-motion:reduce) {#kenny-skull-reveal:not([hidden]) {animation:none}}
   #kenny-flash:not([hidden]) {animation:kenny-flash-once 340ms ease-out both}
   @keyframes kenny-flash-once {0%{opacity:0}14%{opacity:.55}100%{opacity:0}}
+  .kenny-completion {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem;margin:.65rem 0;color:#f0e4ca;font-size:.85rem}
+  .kenny-completion button {border:1px solid #eee4c966;border-radius:2px;background:transparent;color:inherit;font:inherit;padding:.32rem .65rem;min-height:44px;cursor:pointer}
   .kenny-intro p.kenny-sensory-note {font-size:.8rem;opacity:.8;margin-top:.5rem}
   @media (prefers-reduced-motion:reduce) {#kenny-flash {display:none!important}}
   @media (pointer: coarse) { #hype-cut-play .cp-lift { min-height: 44px; } }
@@ -230,7 +232,8 @@
   <div id="kenny-flash" aria-hidden="true" hidden></div>
   <div id="kenny-skull-reveal" aria-hidden="true" hidden><img alt="" draggable="false"></div>
   <main class="kenny-main" id="kenny-collage">
-    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las piezas, toca las fotos y raspa el papel.</p><p class="kenny-sensory-note">Contiene un destello breve y un susto sonoro.</p></div>
+    <div class="kenny-intro"><h1>Kenny · Materia en movimiento</h1><p>Mueve las siete piezas. Para mover la foto tapada, raspa o levanta el papel primero.</p><p class="kenny-sensory-note">Contiene un destello breve y un susto sonoro.</p></div>
+    <div class="kenny-completion"><span id="kenny-piece-count">Piezas movidas: 0 de 7</span><button type="button" id="kenny-restart" hidden>Volver a empezar</button></div>
     <section id="hype-cut-play" aria-label="Mesa de collage de Hype Studio. Mueve las fotografías y los recortes, toca las piezas y raspa el papel para descubrir una imagen.">
     <div class="cp-purple" aria-hidden="true"></div>
     <div class="cp-newsprint" aria-hidden="true"></div>
@@ -300,21 +303,36 @@
     scanAudio.output.disconnect();
     scanAudio = null;
   }
-  // Unlock audio on the visitor's first real collage interaction, without playing yet.
+  let wantScream = false;
+  let audioPrimed = false;
+  // Prime the audio device during a trusted touch or keyboard gesture. The buffer is silent.
   function unlockCollageAudio(event) {
-    if (!AudioEngine || !event.isTrusted || document.hidden || audio?.state === 'running') return;
+    if (!AudioEngine || !event.isTrusted || document.hidden) return;
+    // On touch browsers, the release (not the start of a drag) grants playback.
+    if(event.type==='pointerdown' && event.pointerType==='touch') return;
     try {
       if (!audio) audio = new AudioEngine();
-      audio.resume().catch(()=>{});
+      if (!audioPrimed || audio.state!=='running') {
+        const silent=audio.createBufferSource();
+        silent.buffer=audio.createBuffer(1,1,audio.sampleRate);
+        silent.connect(audio.destination);
+        silent.onended=()=>silent.disconnect();
+        silent.start();
+        audioPrimed=true;
+      }
+      if (audio.state==='running') {if(wantScream) playScannerSound();}
+      else audio.resume().then(()=>{if(wantScream) playScannerSound();}).catch(()=>{});
     } catch {}
   }
   for (const type of ['pointerdown','pointerup','touchend','click','keydown']) {
     root.addEventListener(type,unlockCollageAudio,{capture:true,passive:true});
   }
   function playScannerSound() {
+    wantScream=true;
     if (!audio || document.hidden) return;
-    audio.resume().then(()=>{
-      if (document.hidden) return;
+    const start=()=>{
+      if (!wantScream || document.hidden || audio.state!=='running') return;
+      wantScream=false;
       try {
         const now = audio.currentTime;
         // Two rough vocal sources through moving vowel formants, with a breath layer.
@@ -358,10 +376,12 @@
         breath.onended=()=>{if(scanAudio?.output===output){output.disconnect();scanAudio=null;}};
         sources.forEach(source=>{source.start(now);source.stop(now+duration);});
       } catch {stopScannerSound();}
-    }).catch(()=>{});
+    };
+    if(audio.state==='running') start();
+    else audio.resume().then(start).catch(()=>{});
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScannerSound();});
-  window.addEventListener('pagehide',stopScannerSound);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){wantScream=false;stopScannerSound();}});
+  window.addEventListener('pagehide',()=>{wantScream=false;stopScannerSound();});
   const flash=document.getElementById('kenny-flash');
   const skullReveal=document.getElementById('kenny-skull-reveal');
   skullReveal.querySelector('img').src=assets.skull;
@@ -378,6 +398,9 @@
   }
   flash.addEventListener('animationend',()=>{flash.hidden=true;});
   const repositioned = new Set();
+  const pieceCount=document.getElementById('kenny-piece-count');
+  const restart=document.getElementById('kenny-restart');
+  restart.addEventListener('click',()=>location.reload());
   const reward = root.querySelector('.cp-reward');
   let completed = false;
   reward.addEventListener('animationend',()=>{reward.hidden=true;});
@@ -386,15 +409,19 @@
     if (distance<6 || completed) return;
     recordCollage("kenny_interaction");
     repositioned.add(piece.id);
+    pieceCount.textContent=`Piezas movidas: ${repositioned.size} de ${pieces.size}`;
     if (repositioned.size !== pieces.size) return;
     completed = true;
     root.dataset.easterEgg = 'complete';
+    restart.hidden=false;
     reward.style.zIndex=String(front+101);reward.hidden=false;
     root.classList.add('is-complete');
     showSkull();
     recordCollage('kenny_complete');
     live.textContent='Encontraste el secreto al mover las siete piezas. Ahora es tuyo. Del objeto al escáner. Del escáner al collage. Del collage a tus manos.';
     playScannerSound();
+    // Do not play a delayed jump scare on an unrelated later tap.
+    window.setTimeout(()=>{wantScream=false;},950);
   }
   const configs = {
     portrait: { x:52,y:52,w:34,h:66,r:-6,z:5, mobile:{x:49,y:43,w:56,h:58,r:-6} },
@@ -487,7 +514,7 @@
     const dy=event.clientY-drag.py;
     if (!drag.moved && Math.hypot(dx,dy)>5) {
       drag.moved=true;
-      drag.piece.element.setPointerCapture(event.pointerId);
+      try {drag.piece.element.setPointerCapture(event.pointerId);} catch {}
       drag.piece.element.classList.add('is-held');
     }
     if (drag.moved) {
@@ -505,10 +532,10 @@
         const base=`translate(-50%,-50%) rotate(${piece.r}deg)`;
         piece.element.animate([{transform:`${base} scale(1.04)`},{transform:base}],{duration:220,easing:'ease-out'});
       }
-      if(event.type==='pointerup') rememberMove(piece,drag.x,drag.y);
+      rememberMove(piece,drag.x,drag.y);
     }
     piece.element.classList.remove('is-held');
-    if(piece.element.hasPointerCapture(event.pointerId)) piece.element.releasePointerCapture(event.pointerId);
+    if(piece.element.hasPointerCapture(event.pointerId)) {try {piece.element.releasePointerCapture(event.pointerId);} catch {}}
     drag=null;
   }
   root.addEventListener('pointerup',release);

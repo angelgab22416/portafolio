@@ -36,6 +36,19 @@
 @media(prefers-reduced-motion:reduce){.kenny-feature-visual img{transition:none}.kenny-feature-visual:hover img{transform:none}}
 
 </style>
+<style id="hype-music-style">
+.hype-audio-toggle{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,calc(10px + env(safe-area-inset-bottom)));z-index:35;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:8px 14px;background:#131414;color:#F5F5F1;border:1px solid #555754;border-radius:28px;box-shadow:0 4px 22px rgba(0,0,0,.25);font-family:HypeSans,Arial,sans-serif;font-size:12px;font-weight:600;line-height:1;white-space:nowrap;touch-action:manipulation}
+.hype-audio-toggle:hover{border-color:#C8FF3E}
+.hype-audio-toggle .audio-mark{width:19px;height:19px;display:block;flex:none;color:#C8FF3E}
+.hype-audio-toggle .audio-state{font-size:10px;letter-spacing:.07em;color:#B8BAB4}
+.hype-audio-toggle[aria-pressed="true"]{background:#C8FF3E;color:#131414;border-color:#C8FF3E}
+.hype-audio-toggle[aria-pressed="true"] .audio-mark{color:#131414}
+.hype-audio-toggle[aria-pressed="true"] .audio-state{color:#33401F}
+.hype-audio-toggle:focus-visible{outline:2px solid #753EFF;outline-offset:3px}
+.hype-audio-toggle:disabled{opacity:.75}
+body.menu-open .hype-audio-toggle,body.modal-open .hype-audio-toggle{visibility:hidden}
+@media(max-width:600px){.hype-audio-toggle{right:max(12px,env(safe-area-inset-right));bottom:max(12px,calc(8px + env(safe-area-inset-bottom)));min-height:44px;padding:8px 12px;gap:8px}}
+</style>
 </head>
 <body>
   <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -151,5 +164,37 @@
     <div class="lightbox-footer"><button type="button" id="lightbox-prev">Anterior</button><p id="lightbox-position" aria-live="polite"></p><button type="button" id="lightbox-next">Siguiente</button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6c8b0dc7ccade7e',t:'MTc5NzcwNzI1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6c8b0dc7ccade7e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6c8b0dc7ccade7e',t:'MTc5NzcwNzI1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6c8b0dc7ccade7e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script>  <audio id="hype-background-audio" src="hype-nocturno.mp3" preload="none" loop playsinline aria-hidden="true"></audio>
+  <button id="hype-music-toggle" class="hype-audio-toggle" type="button" aria-label="Activar música de fondo: Nocturno AH" aria-pressed="false" title="Nocturno AH · Música original de Hype Studio" hidden>
+    <svg class="audio-mark" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6m4-10v14m4-16v20m4-17v14m4-10v6"/></svg>
+    <span>Música</span><span id="hype-music-state" class="audio-state">OFF</span>
+  </button>
+  <script id="hype-music-script">
+  (function(){
+    "use strict";
+    var audio=document.getElementById("hype-background-audio");
+    var button=document.getElementById("hype-music-toggle");
+    var state=document.getElementById("hype-music-state");
+    if(!audio||!button||!state||typeof audio.play!=="function")return;
+    audio.volume=0.50;
+    function render(){
+      var playing=!audio.paused&&!audio.ended;
+      button.setAttribute("aria-pressed",String(playing));
+      button.setAttribute("aria-label",(playing?"Pausar":"Activar")+" música de fondo: Nocturno AH");
+      state.textContent=playing?"ON":"OFF";
+    }
+    button.hidden=false;
+    button.addEventListener("click",function(){
+      if(!audio.paused){audio.pause();render();return;}
+      button.disabled=true;
+      audio.play().then(function(){button.disabled=false;render();}).catch(function(){button.disabled=false;render();state.textContent="REINTENTAR";});
+    });
+    ["playing","pause","ended"].forEach(function(evt){audio.addEventListener(evt,render);});
+    audio.addEventListener("error",function(){button.disabled=false;render();state.textContent="REINTENTAR";});
+    window.addEventListener("pagehide",function(){audio.pause();});
+    document.addEventListener("visibilitychange",function(){if(document.hidden)audio.pause();});
+    render();
+  })();
+  </script>
+</body>
 </html>
